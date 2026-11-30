@@ -367,3 +367,9 @@ def test_weekly_windows_take_menubar_priority_over_spend():
 ])
 def test_malformed_spend(raw):
     assert report.spend(report.shape(raw, 'endpoint')) is None
+
+
+def test_menubar_shows_five_hour_window():
+    out = report.render_menubar(report.shape(WITH_SESSION, "endpoint")).splitlines()
+    assert out[0] == "5h 23% · 7d 59% | sfimage=gauge.with.dots.needle.50percent"
+    assert out[2].startswith("5-hour: 23% used,")

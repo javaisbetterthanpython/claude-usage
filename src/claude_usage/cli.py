@@ -5,16 +5,10 @@ import json
 import sys
 
 from . import __version__
-<<<<<<< Updated upstream
-from .api import usage, write_cache
-from .auth import config_dir, resolve_plan
-from .report import render_limits, render_plain, render_short, shape, warning_reached
-=======
 from .api import FRESH, MAX_AGE, MIN_FRESH, usage, write_cache
-from .auth import config_dir
+from .auth import config_dir, resolve_plan
 from .report import (render_limits, render_menubar, render_menubar_error, render_plain,
                      render_short, shape, warning_reached)
->>>>>>> Stashed changes
 
 
 def build_parser():
@@ -25,12 +19,8 @@ def build_parser():
     p.add_argument('--json', action='store_const', dest='format', const='json',
                    help='print the raw usage JSON (alias for --format json)')
     p.add_argument('--warn', type=int, nargs='?', const=70, metavar='N',
-<<<<<<< Updated upstream
-                   help='check the 5-hour window (when your plan has one) and weekly limits, '
-                        'exiting 1 at or above N%% (default 70)')
-=======
-                   help='exit 1 when any weekly limit or spend percentage is at or above N%% (default 70)')
->>>>>>> Stashed changes
+                   help='check the 5-hour window (when your plan has one), weekly limits and '
+                        'spend, exiting 1 at or above N%% (default 70)')
     p.add_argument('--warn-7d', type=int, nargs='?', const=70, metavar='N',
                    help='exit 1 when the 7-day window is at or above N%% (default 70)')
     p.add_argument('--all', action='store_true',
@@ -67,15 +57,11 @@ def main(argv=None):
     if args.statusline:
         return statusline()
     try:
-<<<<<<< Updated upstream
-        out = usage(verbose=args.verbose)
+        out = usage(verbose=args.verbose, fresh=args.max_age, live=args.live)
         if args.verbose:
             plan = resolve_plan()
             if plan is not None:
                 print('plan: ' + plan, file=sys.stderr)
-=======
-        out = usage(verbose=args.verbose, fresh=args.max_age, live=args.live)
->>>>>>> Stashed changes
         if args.format == 'json':
             json.dump(out['raw'], sys.stdout, indent=1)
             print()

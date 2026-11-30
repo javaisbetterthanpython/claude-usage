@@ -35,13 +35,8 @@ $ claude-usage
 
 ## ✨ Features
 
-<<<<<<< Updated upstream
 - **Usage windows** — 5-hour usage when available, 7-day usage, populated weekly variants, and local reset times.
-- **🚦 Thresholds for scripts** — `--warn [N]` checks the 5-hour window when available and all weekly limits. `--warn-7d [N]` checks overall weekly usage. Both exit 1 at or above N%.
-=======
-- **Weekly limits, one command** — 7-day usage, populated weekly variants, and local reset times.
-- **🚦 Thresholds for scripts** — `--warn [N]` checks weekly limits and spend percentage. `--warn-7d [N]` checks overall weekly usage. Both exit 1 at or above N%.
->>>>>>> Stashed changes
+- **🚦 Thresholds for scripts** — `--warn [N]` checks the 5-hour window when available, all weekly limits, and spend percentage. `--warn-7d [N]` checks overall weekly usage. Both exit 1 at or above N%.
 - **📊 Extra detail** — `--all` shows per-model limits, the active window, and the weekly surface split.
 - **📟 Status line** — a compact model and usage line that also feeds the documented fallback source.
 - **🧾 Plain, JSON, short, or menubar** — output for the terminal, scripts, and SwiftBar.
@@ -63,15 +58,9 @@ its access token fresh.
 
 | Command | What it does |
 |---|---|
-<<<<<<< Updated upstream
 | `claude-usage` | Available usage windows and their reset times |
 | `claude-usage --json` | Raw usage JSON from whichever source answered (alias for `--format json`) |
-| `claude-usage --warn [N]` | Exit 1 when the 5-hour window or any weekly limit reaches N% (default 70) |
-=======
-| `claude-usage` | Weekly usage windows and their reset times |
-| `claude-usage --json` | Usage JSON from whichever source answered, with retired session limits removed; alias for `--format json` |
-| `claude-usage --warn [N]` | Exit 1 when a weekly window, weekly model limit, or spend percentage reaches N% (default 70) |
->>>>>>> Stashed changes
+| `claude-usage --warn [N]` | Exit 1 when the 5-hour window, any weekly limit, or spend percentage reaches N% (default 70) |
 | `claude-usage --warn-7d [N]` | Exit 1 at or above N% of the 7-day window (default 70) |
 | `claude-usage --all` | Add per-limit details and weekly surface breakdown in plain format |
 | `claude-usage --format {plain,json,short,menubar}` | Choose output format (default plain) |
@@ -114,20 +103,11 @@ claude-usage --json
 The usual output is always printed. Exit codes: **0** for success, **1** when
 either threshold trips or no source answers, **2** for an argument error.
 The threshold is inclusive: `--warn` exits 1 at 70%, including exactly 70%.
-<<<<<<< Updated upstream
 Missing or null windows do not trigger warnings. `--warn` includes session and
-weekly entries in `limits[]`. `--warn-7d` checks only `seven_day`. Populated `seven_day_*`
-usage windows appear in plain and short output and are checked by `--warn`.
-JSON preserves the source payload, including null fields and weekly share indices.
-=======
-Missing or null windows do not trigger warnings. `--warn` includes weekly model
-caps in `limits[]` and spend percentage when there is a spend limit.
+weekly entries in `limits[]`, and spend percentage when there is a spend limit.
 `--warn-7d` checks only `seven_day`. Populated `seven_day_*` usage windows appear
 in plain and short output and are checked by `--warn`.
-JSON retains other fields from the source, but removes retired session limits
-from both endpoint and status-line payloads, including older cached answers.
-Weekly share indices are adjusted when obsolete detail entries are removed.
->>>>>>> Stashed changes
+JSON preserves the source payload, including null fields and weekly share indices.
 
 ## 📟 Claude Code status line
 

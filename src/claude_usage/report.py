@@ -36,7 +36,7 @@ def usage_windows(usage):
 
 
 def peak(usage):
-    return max((window['utilization'] for _, window in weekly_windows(usage)
+    return max((window['utilization'] for _, window in usage_windows(usage)
                 if window['utilization'] is not None), default=None)
 
 
@@ -49,21 +49,14 @@ def window_label(key, short=False):
 
 
 def warning_reached(usage, threshold):
-<<<<<<< Updated upstream
-    """Check normalized windows and the endpoint's session and weekly limits."""
+    """Check normalized windows, session and weekly limits, and spend."""
     values = [window['utilization'] for _, window in usage_windows(usage)]
     values.extend(limit.get('percent') for limit in usage['raw'].get('limits') or []
                   if limit.get('group') in ('session', 'weekly') or limit.get('kind') == 'session'
                   or limit.get('kind', '').startswith('weekly_'))
-=======
-    """Check weekly windows, per-model weekly caps, and spend."""
-    values = [window['utilization'] for _, window in weekly_windows(usage)]
-    values.extend(limit.get('percent') for limit in usage['raw'].get('limits') or []
-                  if limit.get('group') == 'weekly' or limit.get('kind', '').startswith('weekly_'))
     spending = spend(usage)
     if spending is not None:
         values.append(spending['percent'])
->>>>>>> Stashed changes
     return any(value is not None and float(value) >= threshold for value in values)
 
 
@@ -84,12 +77,6 @@ def pct(window):
     return "?" if used is None else f"{used:.0f}%"
 
 
-<<<<<<< Updated upstream
-def render_plain(usage):
-    out = []
-    for key, window in usage_windows(usage):
-        out.append(f"{window_label(key)}: {pct(window)} used, {when(window['resets_at'])}")
-=======
 def _money(amount, currency, places):
     if not isinstance(currency, str) or not currency:
         raise ValueError('missing currency')
@@ -145,7 +132,7 @@ def spend_line(usage):
 
 def _report_rows(usage):
     spending = spend_line(usage)
-    for key, window in weekly_windows(usage):
+    for key, window in usage_windows(usage):
         if spending is None or window['utilization'] is not None:
             yield f"{window_label(key)}: {pct(window)} used, {when(window['resets_at'])}"
     if spending is not None:
@@ -154,28 +141,20 @@ def _report_rows(usage):
 
 def render_plain(usage):
     out = list(_report_rows(usage))
->>>>>>> Stashed changes
     if usage['source'] != 'endpoint':
         out.append(f"(from the {usage['source']})")
     return '\n'.join(out)
 
 
-def _weekly_parts(usage):
-    return [f'{window_label(key, short=True)} {pct(window)}' for key, window in weekly_windows(usage)
+def _window_parts(usage):
+    return [f'{window_label(key, short=True)} {pct(window)}' for key, window in usage_windows(usage)
             if window['utilization'] is not None]
 
 
 def render_short(usage):
     """Render the same compact line for ``--format short`` and ``--statusline``."""
     model = (usage['raw'].get('model') or {}).get('display_name')
-<<<<<<< Updated upstream
-    parts = [model] if model else []
-    for key, window in usage_windows(usage):
-        if window['utilization'] is not None:
-            parts.append(f"{window_label(key, short=True)} {pct(window)}")
-    return ' · '.join(parts)
-=======
-    parts = _weekly_parts(usage)
+    parts = _window_parts(usage)
     if not parts:
         spending = spend(usage)
         if spending is not None:
@@ -189,7 +168,7 @@ def _menubar_escape(line):
 
 
 def render_menubar(usage, warn=MENUBAR_WARN, crit=MENUBAR_CRIT):
-    title = ' · '.join(_weekly_parts(usage))
+    title = ' · '.join(_window_parts(usage))
     percent = peak(usage)
     if not title:
         spending = spend(usage)
@@ -214,7 +193,6 @@ def render_menubar(usage, warn=MENUBAR_WARN, crit=MENUBAR_CRIT):
 
 def render_menubar_error(message):
     return 'Claude ⚠ | sfimage=exclamationmark.triangle color=#FF9F0A\n---\n' + _menubar_escape(message)
->>>>>>> Stashed changes
 
 
 def render_limits(usage):
