@@ -210,7 +210,7 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out == "claude-usage 0.2.1\n"
+    assert capsys.readouterr().out == "claude-usage 0.3.0\n"
 
 
 def test_help_hides_statusline(capsys):

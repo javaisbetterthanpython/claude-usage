@@ -5,7 +5,9 @@ structure of the sibling `cursor-usage` project. The starting point was a
 known-good, stdlib-only single-file script written on 2026-10-24 and the
 handoff notes that came with it. The standalone project preserves its command,
 source order and cache names. Version 0.2.1 shows the 5-hour window when the
-source reports it and preserves raw JSON.
+source reports it and preserves raw JSON. Version 0.3.0 adds SwiftBar/xbar
+output, a configurable cache age, a live status-line source, and spend for
+usage-based plans.
 
 > Scope/ethics: read **your own** local Claude Code login to query **your own**
 > subscription usage from Anthropic's servers. Don't use accounts you don't control.
@@ -114,6 +116,27 @@ weekly variants observed were `seven_day_oauth_apps`, `seven_day_opus`,
   `spend` object also included `disabled_reason`, `cap`, `balance`, `auto_reload`,
   `disclaimer`, `can_purchase_credits`, and `can_toggle`.
 
+**Spend on usage-based plans.** An Enterprise account (`claude-usage -v` reports
+`plan: Enterprise (default_claude_zero)`) returned null for every window and an
+empty `limits`. The only meaningful data was spend:
+
+```json
+"extra_usage": {"is_enabled": true, "monthly_limit": null, "used_credits": 1234.0,
+                "utilization": null, "currency": "USD", "decimal_places": 2},
+"spend": {"used": {"amount_minor": 1234, "currency": "USD", "exponent": 2},
+          "limit": null, "cap": null, "percent": 0, "severity": "normal", "enabled": true}
+```
+
+Prefer `spend` when `enabled` is set and `used` is an object: the amount is
+`amount_minor / 10**exponent` (exponent defaults to 2), and the limit comes from
+`spend.limit`, else `spend.cap`. Fall back to `extra_usage` when `is_enabled` is
+set and `used_credits` is not null: `used_credits / 10**decimal_places`, limit
+`monthly_limit`. Report a percentage only when there is a limit; `percent: 0`
+with no limit is misleading. Format USD as `$1,234.56` and other currencies as
+`1,234.56 EUR`. Malformed shapes mean no spend, never an exception. When spend is
+known, plain output hides null windows and adds `Spend: $12.34 (no limit)` or
+`Spend: $95.00 of $100.00 (95%)`; `--warn` checks the spend percentage.
+
 JSON output preserves the entire payload, including session fields and
 `weekly_scoped_shares.limit_index`, for live and cached answers.
 An absent or null weekly window renders as unknown in plain output, is omitted
@@ -140,6 +163,18 @@ not overwrite the last good answer. HTTP failures say `HTTP <code> from <url>`;
 URL errors use their reason. If all sources fail, collect distinct error strings
 in source order and join with `; `, then print `claude-usage: <reasons>` to stderr
 and exit 1. There are no retries, timer, or polling loop.
+
+`--max-age SECONDS` replaces `FRESH` in step 1 for monitors that refresh every
+minute. It is clamped to **30–3600 seconds** (`MIN_FRESH`..`MAX_AGE`), so nobody can
+configure back-to-back requests and 429s, and it never exceeds the stale fallback.
+Step 3 still uses `MAX_AGE`, and there is still at most one live request per run.
+
+`--live` tries one extra source first: `last-statusline.json`, when it exists, is
+newer than `last-usage.json` (or that file is missing), is younger than the fresh
+age, and passes the step 4 validation. Its failures are not reported, because they
+repeat the normal sources' reasons. While a Claude Code session repaints, this
+follows usage closely without any request. It is opt-in so the normal order, and
+the preference for endpoint answers, stays unchanged.
 
 ## 6. The documented fallback: status-line JSON
 
@@ -193,7 +228,8 @@ and badge row, and MIT contributor licensing.
   the source and raw payload, and renders local reset times and percentages.
 - `cli.py`: argparse, `main(argv=None)` returning an int, hidden status-line mode.
   `__main__.py` uses `sys.exit(main())`.
-- New flags: `--warn-7d [N]`, `--all`, `--format {plain,json,short}`, safe `-v`, `-V`.
+- New flags: `--warn-7d [N]`, `--all`, `--format {plain,json,short,menubar}`,
+  `--max-age SECONDS`, `--live`, safe `-v`, `-V`.
   Keep `--warn [N]` (default 70, inclusive), `--json` with `indent=1`,
   plain output, and the `claude-usage` command name.
 
@@ -201,6 +237,17 @@ and badge row, and MIT contributor licensing.
 `--all` adds detail only to plain output. Missing window utilization never
 triggers a threshold warning. Exit codes remain 0 for success, 1 for either threshold
 or unavailable data, 2 for argparse errors.
+
+`--format menubar` prints a SwiftBar/xbar plugin document. Line 1 is the title:
+populated windows in short form (`5h 25% · 7d 59%`), or the spend (`$12.34`,
+`$95.00 / $100.00`) when there are none, or `Claude ?`, followed by
+`| sfimage=gauge.with.dots.needle.50percent` and `color=#FF9F0A` at 70% or
+`color=#FF453A` at 90% of the highest known percentage. Then `---`, the plain
+rows, one `kind (Model): N%` row per model-scoped limit, and `Source: ... | size=11`.
+Every data line is escaped: `|` becomes `/`, newlines become spaces, and a leading
+`-` gets a space after it so it cannot become a separator or submenu. When every
+source fails, stdout still gets a valid document (`Claude ⚠`, `---`, the reasons),
+stderr gets the usual message, and the exit code is 1.
 
 The PyPI distribution is **`claude-usage-limits`**, because `claude-usage`,
 `claude-usage-cli`, and `claude-code-usage` were already taken. The repo and

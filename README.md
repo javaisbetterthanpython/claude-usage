@@ -25,6 +25,7 @@ login already on your machine. No API key to manage, nothing to configure.
 
 The 5-hour window appears when your plan has one and the usage source reports
 it. Verified Ultra (formerly Max 20x) accounts have weekly limits only.
+Usage-based plans such as Enterprise show spend instead of percentages.
 
 **Install `claude-usage-limits` from PyPI; the command is `claude-usage`.**
 
@@ -132,7 +133,7 @@ the endpoint is unavailable. Invalid input produces no output and exits 0.
 `claude-usage --format short` gives the same compact format from the normal source
 order; endpoint answers usually have no model, so show `7d 59%`.
 
-## SwiftBar
+## 🖥️ SwiftBar menu bar
 
 Save `claude-usage.1m.sh` in your SwiftBar plugin folder and make it executable.
 
@@ -201,12 +202,12 @@ For the protocol and a recipe to rebuild the tool, see
 
 - The OAuth usage endpoint is **undocumented and rate limited**; it may change or
   disappear. The documented status-line path is the fallback.
-- Usage-based plans report spend. Subscription plans report weekly percentages.
+- Usage-based plans report spend. Subscription plans report usage percentages.
 - Status-line `rate_limits`, which powers `--live`, is **Pro/Max only**. It appears
   after the first API response, drops individual windows after they reset, and
   updates while a Claude Code session is active and repainting.
-- The observed endpoint response came from a Max account. Fields on other plans
-  may differ; an API key is not a Claude Code OAuth login.
+- The observed endpoint responses came from Max and Enterprise accounts. Fields on
+  other plans may differ; an API key is not a Claude Code OAuth login.
 - Any running `claude` keeps the access token fresh. This tool deliberately does
   not implement the undocumented refresh flow.
 - Use **`/feedback` in Claude Code** to ask Anthropic for an official
