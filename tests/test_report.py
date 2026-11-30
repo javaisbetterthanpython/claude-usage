@@ -267,3 +267,103 @@ def test_weekly_scoped_limit_warning(monkeypatch, percent, code):
 def test_missing_weekly_window_does_not_warn_at_zero(monkeypatch):
     monkeypatch.setattr(cli, 'usage', lambda **kwargs: report.shape({}, 'endpoint'))
     assert cli.main(['--warn', '0', '--warn-7d', '0']) == 0
+
+
+GAUGE = ' | sfimage=gauge.with.dots.needle.50percent'
+SPEND = {'used': {'amount_minor': 1234, 'currency': 'USD', 'exponent': 2},
+         'limit': None, 'cap': None, 'percent': 0, 'enabled': True}
+
+
+def test_menubar_layout(monkeypatch):
+    raw = dict(ENDPOINT, model={'display_name': 'Fable'}, seven_day_opus={'utilization': 25})
+    out = report.shape(raw, 'endpoint, 3 min ago')
+    monkeypatch.setattr(report, 'when', lambda iso: 'resets 18:00 (in 1h12m)')
+    assert report.render_menubar(out).splitlines() == [
+        '7d 59% · 7d opus 25%' + GAUGE,
+        '---',
+        '7-day: 59% used, resets 18:00 (in 1h12m)',
+        '7-day opus: 25% used, resets 18:00 (in 1h12m)',
+        'weekly_scoped (Fable): 6%',
+        'Source: endpoint, 3 min ago | size=11',
+    ]
+
+
+@pytest.mark.parametrize('value,color', [(69, ''), (70, ' color=#FF9F0A'), (90, ' color=#FF453A')])
+def test_menubar_colors(value, color):
+    out = report.shape({'seven_day': {'utilization': 10}, 'seven_day_opus': {'utilization': value}}, 'endpoint')
+    assert report.peak(out) == value
+    assert report.render_menubar(out).splitlines()[0] == f'7d 10% · 7d opus {value}%' + GAUGE + color
+
+
+def test_menubar_unknown():
+    out = report.shape({}, 'endpoint')
+    assert report.peak(out) is None
+    assert report.render_menubar(out).splitlines()[0] == 'Claude ?' + GAUGE
+
+
+def test_menubar_escaping():
+    raw = {'limits': [{'kind': '--- weekly', 'scope': {'model': {'display_name': 'A\nB | C'}}, 'percent': 9}]}
+    out = report.shape(raw, 'read\rme | now')
+    assert report.render_menubar(out).splitlines()[-2:] == [
+        '- -- weekly (A B / C): 9%', 'Source: read me / now | size=11',
+    ]
+    assert report.render_menubar_error('--- a | b\nnext').splitlines()[2:] == ['- -- a / b next']
+
+
+def test_spend_only_report():
+    raw = {'seven_day': None, 'seven_day_opus': {'utilization': None}, 'limits': [], 'spend': SPEND,
+           'extra_usage': {'is_enabled': True, 'used_credits': 5678.0, 'currency': 'USD', 'decimal_places': 2}}
+    out = report.shape(raw, 'endpoint')
+    assert report.spend(out) == {'used': '$12.34', 'limit': None, 'percent': None}
+    assert report.render_menubar(out).splitlines() == [
+        '$12.34' + GAUGE, '---', 'Spend: $12.34 (no limit)', 'Source: endpoint | size=11',
+    ]
+    assert report.render_plain(out) == 'Spend: $12.34 (no limit)'
+    assert report.render_short(out) == '$12.34'
+    assert not report.warning_reached(out, 0)
+
+
+@pytest.mark.parametrize('field', ['limit', 'cap'])
+def test_spend_limit_report(monkeypatch, capsys, field):
+    data = dict(SPEND, used={'amount_minor': 9500, 'currency': 'USD'}, percent=95,
+                **{field: {'amount_minor': 100000, 'exponent': 3}})
+    out = report.shape({'spend': data}, 'endpoint')
+    assert report.render_menubar(out).splitlines() == [
+        '$95.00 / $100.00' + GAUGE + ' color=#FF453A', '---', 'Spend: $95.00 of $100.00 (95%)',
+        'Source: endpoint | size=11',
+    ]
+    monkeypatch.setattr(cli, 'usage', lambda **kwargs: out)
+    assert cli.main(['--format', 'short', '--warn', '95']) == 1
+    assert capsys.readouterr().out == '$95.00 / $100.00\n'
+    assert cli.main(['--warn', '96', '--warn-7d', '0']) == 0
+
+
+def test_extra_usage_spend_in_euros():
+    raw = {'spend': None, 'extra_usage': {'is_enabled': True, 'used_credits': 123456.0,
+           'monthly_limit': 200000, 'currency': 'EUR', 'decimal_places': 2, 'utilization': 61.7}}
+    out = report.shape(raw, 'endpoint')
+    assert report.spend(out) == {'used': '1,234.56 EUR', 'limit': '2,000.00 EUR', 'percent': 61.7}
+    assert report.spend_line(out) == 'Spend: 1,234.56 EUR of 2,000.00 EUR (62%)'
+
+
+def test_weekly_windows_take_menubar_priority_over_spend():
+    raw = {'seven_day': {'utilization': 0}, 'spend': dict(SPEND, percent=95, limit=SPEND['used'])}
+    out = report.shape(raw, 'endpoint, 3 min ago')
+    assert report.render_menubar(out).splitlines() == [
+        '7d 0%' + GAUGE, '---', '7-day: 0% used, reset time unknown',
+        'Spend: $12.34 of $12.34 (95%)', 'Source: endpoint, 3 min ago | size=11',
+    ]
+    assert report.render_plain(out).splitlines()[-2:] == [
+        'Spend: $12.34 of $12.34 (95%)', '(from the endpoint, 3 min ago)',
+    ]
+    assert report.warning_reached(out, 90)
+
+
+@pytest.mark.parametrize('raw', [
+    {'spend': {'enabled': True, 'used': {}}},
+    {'spend': dict(SPEND, used={'amount_minor': [], 'currency': 'USD'})},
+    {'spend': dict(SPEND, used={'amount_minor': 1, 'currency': 'USD', 'exponent': 'bad'})},
+    {'extra_usage': ['bad']},
+])
+def test_malformed_spend(raw):
+    assert report.spend(report.shape(raw, 'endpoint')) is None

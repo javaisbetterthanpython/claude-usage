@@ -161,6 +161,7 @@ def test_request_errors_never_print_credentials(monkeypatch, capsys):
     assert 'invalid request or JSON response' in captured.err
 
 
+<<<<<<< Updated upstream
 @pytest.mark.parametrize('subscription,tier,expected', [
     ('max', 'default_claude_max_20x', 'Ultra (default_claude_max_20x)'),
     ('max', 'default_claude_max_5x', 'Max (default_claude_max_5x)'),
@@ -214,3 +215,62 @@ def test_unreadable_plan_is_ignored(monkeypatch, tmp_path, capsys):
     assert auth.resolve_plan() is None
     assert cli.main(['-v']) == 0
     assert capsys.readouterr().err == 'usage: endpoint\n'
+=======
+def test_live_prefers_newer_statusline(tmp_path, capsys):
+    save(tmp_path, 'last-usage.json', ENDPOINT, 120)
+    save(tmp_path, 'last-statusline.json', STATUS, 10)
+    assert api.usage(live=False)['source'] == 'endpoint, 2 min ago'
+    assert api.usage(live=True, verbose=True)['source'] == 'status line, 0 min ago'
+    assert capsys.readouterr().err == 'usage: status line, 0 min ago\n'
+
+
+def test_live_ignores_older_statusline(tmp_path):
+    save(tmp_path, 'last-usage.json', ENDPOINT, 120)
+    save(tmp_path, 'last-statusline.json', STATUS, 180)
+    assert api.usage(live=True)['source'] == 'endpoint, 2 min ago'
+
+
+def test_live_requires_rate_limits(tmp_path):
+    save(tmp_path, 'last-usage.json', ENDPOINT, 120)
+    save(tmp_path, 'last-statusline.json', {'model': STATUS['model']}, 10)
+    assert api.usage(live=True)['source'] == 'endpoint, 2 min ago'
+
+
+def test_cli_live_without_endpoint_cache(tmp_path, capsys):
+    save(tmp_path, 'last-statusline.json', STATUS, 10)
+    assert cli.main(['--live', '--max-age', '60', '--format', 'menubar']) == 0
+    assert capsys.readouterr().out.endswith('Source: status line, 0 min ago | size=11\n')
+
+
+def test_max_age_forces_one_request(monkeypatch, tmp_path):
+    save(tmp_path, 'last-usage.json', ENDPOINT, 90)
+    save(tmp_path, 'last-statusline.json', STATUS, 75)
+    requests = []
+    def get(*args):
+        requests.append(args)
+        return ENDPOINT
+    monkeypatch.setattr(api, '_get_json', get)
+    assert api.usage(fresh=60, live=True)['source'] == 'endpoint'
+    assert len(requests) == 1
+
+
+def test_max_age_clamps_to_minimum(tmp_path):
+    save(tmp_path, 'last-usage.json', ENDPOINT, 20)
+    assert api.usage(fresh=1)['source'] == 'endpoint'
+
+
+def test_max_age_clamps_to_maximum(monkeypatch, tmp_path):
+    save(tmp_path, 'last-usage.json', ENDPOINT, 3700)
+    monkeypatch.setattr(api, '_get_json', lambda *args: ENDPOINT)
+    assert api.usage(fresh=4000)['source'] == 'endpoint'
+
+
+def test_cli_menubar_when_all_sources_fail(monkeypatch, capsys):
+    monkeypatch.setattr(api, '_get_json', rate_limited)
+    assert cli.main(['--live', '--format', 'menubar']) == 1
+    out, err = capsys.readouterr()
+    reason = ('no saved endpoint answer yet; HTTP 429 from ' + api.URL +
+              '; no status-line cache yet (is the status line set to `claude-usage --statusline`?)')
+    assert err == f'claude-usage: {reason}\n'
+    assert out == f'Claude ⚠ | sfimage=exclamationmark.triangle color=#FF9F0A\n---\n{reason}\n'
+>>>>>>> Stashed changes

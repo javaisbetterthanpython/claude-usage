@@ -1,6 +1,6 @@
 """Minimal OAuth usage client with endpoint and documented status-line caches.
 
-The undocumented endpoint is rate limited: reuse answers for five minutes,
+The undocumented endpoint is rate limited: reuse answers for five minutes by default,
 make at most one live request, then accept either cache for up to an hour.
 No retries, polling, or token refresh. All HTTP goes through ``_get_json``.
 """
@@ -18,6 +18,7 @@ from .report import shape
 
 URL = "https://api.anthropic.com/api/oauth/usage"
 FRESH = 300
+MIN_FRESH = 30
 MAX_AGE = 3600
 
 
@@ -84,19 +85,38 @@ def from_cache(config):
     return shape(data, f'status line, {int(age // 60)} min ago')
 
 
-def usage(config=None, verbose=False):
+def from_live_statusline(config, fresh):
+    config = Path(config)
+    try:
+        status_mtime = (config / 'last-statusline.json').stat().st_mtime
+    except FileNotFoundError:
+        raise RuntimeError('status-line cache not fresh') from None
+    try:
+        endpoint_mtime = (config / 'last-usage.json').stat().st_mtime
+    except FileNotFoundError:
+        endpoint_mtime = None
+    if (time.time() - status_mtime >= fresh or
+            (endpoint_mtime is not None and status_mtime <= endpoint_mtime)):
+        raise RuntimeError('status-line cache not fresh')
+    return from_cache(config)
+
+
+def usage(config=None, verbose=False, fresh=FRESH, live=False):
     """Return the first available source or raise its distinct failure reasons."""
     config = Path(config) if config is not None else config_dir()
     errors = []
-    sources = (lambda: from_last(config, FRESH),
+    fresh = max(MIN_FRESH, min(fresh, MAX_AGE))
+    sources = (lambda: from_last(config, fresh),
                lambda: from_endpoint(config, verbose=verbose),
                lambda: from_last(config, MAX_AGE),
                lambda: from_cache(config))
-    for source in sources:
+    if live:
+        sources = (lambda: from_live_statusline(config, fresh),) + sources
+    for index, source in enumerate(sources):
         try:
             out = source()
         except (RuntimeError, OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
-            if str(exc) not in errors:
+            if (not live or index > 0) and str(exc) not in errors:
                 errors.append(str(exc))
         else:
             if verbose:

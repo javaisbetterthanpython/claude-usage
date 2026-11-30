@@ -35,11 +35,16 @@ $ claude-usage
 
 ## ✨ Features
 
+<<<<<<< Updated upstream
 - **Usage windows** — 5-hour usage when available, 7-day usage, populated weekly variants, and local reset times.
 - **🚦 Thresholds for scripts** — `--warn [N]` checks the 5-hour window when available and all weekly limits. `--warn-7d [N]` checks overall weekly usage. Both exit 1 at or above N%.
+=======
+- **Weekly limits, one command** — 7-day usage, populated weekly variants, and local reset times.
+- **🚦 Thresholds for scripts** — `--warn [N]` checks weekly limits and spend percentage. `--warn-7d [N]` checks overall weekly usage. Both exit 1 at or above N%.
+>>>>>>> Stashed changes
 - **📊 Extra detail** — `--all` shows per-model limits, the active window, and the weekly surface split.
 - **📟 Status line** — a compact model and usage line that also feeds the documented fallback source.
-- **🧾 Plain, JSON, or short** — readable in a terminal and easy to use from scripts.
+- **🧾 Plain, JSON, short, or menubar** — output for the terminal, scripts, and SwiftBar.
 - **🌍 Cross-platform** — macOS, Linux, and Windows; Python 3.9+.
 - **🔋 Zero dependencies** — pure Python standard library.
 - **🔒 Local & private** — reads your existing login; no telemetry or third-party calls.
@@ -58,12 +63,21 @@ its access token fresh.
 
 | Command | What it does |
 |---|---|
+<<<<<<< Updated upstream
 | `claude-usage` | Available usage windows and their reset times |
 | `claude-usage --json` | Raw usage JSON from whichever source answered (alias for `--format json`) |
 | `claude-usage --warn [N]` | Exit 1 when the 5-hour window or any weekly limit reaches N% (default 70) |
+=======
+| `claude-usage` | Weekly usage windows and their reset times |
+| `claude-usage --json` | Usage JSON from whichever source answered, with retired session limits removed; alias for `--format json` |
+| `claude-usage --warn [N]` | Exit 1 when a weekly window, weekly model limit, or spend percentage reaches N% (default 70) |
+>>>>>>> Stashed changes
 | `claude-usage --warn-7d [N]` | Exit 1 at or above N% of the 7-day window (default 70) |
 | `claude-usage --all` | Add per-limit details and weekly surface breakdown in plain format |
-| `claude-usage --format {plain,json,short}` | Choose output format (default plain) |
+| `claude-usage --format {plain,json,short,menubar}` | Choose output format (default plain) |
+| `claude-usage --format menubar` | Print SwiftBar/xbar plugin output |
+| `claude-usage --max-age SECONDS` | Set the fresh cache age (default 300, clamped to 30–3600) |
+| `claude-usage --live` | Prefer a fresh status-line cache from an active Claude Code session (Pro/Max) |
 | `claude-usage --statusline` | Read Claude Code status-line JSON on stdin, cache it, print one compact line (hidden from help) |
 | `claude-usage -v`, `--verbose` | Print credential and usage sources and the plan, when available, to stderr |
 | `claude-usage -V`, `--version` | Print the version |
@@ -100,10 +114,20 @@ claude-usage --json
 The usual output is always printed. Exit codes: **0** for success, **1** when
 either threshold trips or no source answers, **2** for an argument error.
 The threshold is inclusive: `--warn` exits 1 at 70%, including exactly 70%.
+<<<<<<< Updated upstream
 Missing or null windows do not trigger warnings. `--warn` includes session and
 weekly entries in `limits[]`. `--warn-7d` checks only `seven_day`. Populated `seven_day_*`
 usage windows appear in plain and short output and are checked by `--warn`.
 JSON preserves the source payload, including null fields and weekly share indices.
+=======
+Missing or null windows do not trigger warnings. `--warn` includes weekly model
+caps in `limits[]` and spend percentage when there is a spend limit.
+`--warn-7d` checks only `seven_day`. Populated `seven_day_*` usage windows appear
+in plain and short output and are checked by `--warn`.
+JSON retains other fields from the source, but removes retired session limits
+from both endpoint and status-line payloads, including older cached answers.
+Weekly share indices are adjusted when obsolete detail entries are removed.
+>>>>>>> Stashed changes
 
 ## 📟 Claude Code status line
 
@@ -128,14 +152,29 @@ the endpoint is unavailable. Invalid input produces no output and exits 0.
 `claude-usage --format short` gives the same compact format from the normal source
 order; endpoint answers usually have no model, so show `7d 59%`.
 
+## SwiftBar
+
+Save `claude-usage.1m.sh` in your SwiftBar plugin folder and make it executable.
+
+```sh
+#!/bin/sh
+claude-usage --format menubar --live --max-age 60
+```
+
+SwiftBar uses a minimal `PATH`, so replace `claude-usage` in the script with its
+absolute path. Set up the Claude Code status line above to get live updates.
+
 ## 🤔 How it works
 
 Sources are tried in this order:
 
-1. `last-usage.json` if less than **5 minutes** old.
+1. `last-usage.json` if less than **5 minutes** old by default.
 2. One live `GET https://api.anthropic.com/api/oauth/usage`, saved on success.
 3. `last-usage.json` if less than **60 minutes** old.
 4. `last-statusline.json` if less than **60 minutes** old and it has `rate_limits`.
+
+`--max-age` sets the fresh cache age for step 1 and `--live`. With `--live`, a
+fresh status-line cache is tried first if the endpoint cache is older or missing.
 
 Both caches live in `~/.claude`, or `CLAUDE_CONFIG_DIR` when set. Cache writes are
 atomic. Cached answers at least a minute old show their source and age, e.g.
@@ -182,9 +221,10 @@ For the protocol and a recipe to rebuild the tool, see
 
 - The OAuth usage endpoint is **undocumented and rate limited**; it may change or
   disappear. The documented status-line path is the fallback.
-- Status-line `rate_limits` for subscription windows is **Pro/Max only**, appears
-  after the first API response, and drops individual windows after they reset.
-  It updates only while a Claude Code session is active and repainting.
+- Usage-based plans report spend. Subscription plans report weekly percentages.
+- Status-line `rate_limits`, which powers `--live`, is **Pro/Max only**. It appears
+  after the first API response, drops individual windows after they reset, and
+  updates while a Claude Code session is active and repainting.
 - The observed endpoint response came from a Max account. Fields on other plans
   may differ; an API key is not a Claude Code OAuth login.
 - Any running `claude` keeps the access token fresh. This tool deliberately does
