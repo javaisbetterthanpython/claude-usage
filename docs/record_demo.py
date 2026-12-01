@@ -26,7 +26,10 @@ def main():
 
     reset = (datetime.now(timezone.utc) + timedelta(days=2)).replace(
         hour=3, minute=0, second=0, microsecond=0)
+    session = (datetime.now(timezone.utc) + timedelta(hours=2, minutes=14)).replace(
+        second=0, microsecond=0)
     payload = {
+        'five_hour': {'utilization': 23, 'resets_at': session.isoformat()},
         'seven_day': {'utilization': 59, 'resets_at': reset.isoformat()},
         'limits': [
             {'kind': 'weekly_all', 'group': 'weekly', 'percent': 59,
@@ -43,6 +46,7 @@ def main():
         ]},
     }
     status = {'model': {'display_name': 'Claude'}, 'rate_limits': {
+        'five_hour': {'used_percentage': 23, 'resets_at': session.timestamp()},
         'seven_day': {'used_percentage': 59, 'resets_at': reset.timestamp()},
     }}
     events = []
@@ -55,7 +59,7 @@ def main():
 
     def page():
         emit('\x1b[2J\x1b[H\x1b[?25l'
-             '\x1b[1;36mclaude-usage | weekly subscription limits\x1b[0m\n'
+             '\x1b[1;36mclaude-usage | Claude subscription limits\x1b[0m\n'
              '\x1b[90mIllustrative data | local cache | no network\x1b[0m\n\n')
 
     with tempfile.TemporaryDirectory(prefix='claude-usage-demo-') as directory:
@@ -93,12 +97,18 @@ def main():
         elapsed += 4
         page()
         record(['--format', 'short'])
-        emit('\n\x1b[90mClaude Code supplies status JSON on stdin:\x1b[0m\n\n', 2)
+        elapsed += 4
+        page()
+        emit('\x1b[90mSwiftBar/xbar plugin output for the macOS menu bar:\x1b[0m\n\n')
+        record(['--format', 'menubar'])
+        elapsed += 5
+        page()
+        emit('\x1b[90mClaude Code supplies status JSON on stdin:\x1b[0m\n\n', 2)
         record(['--statusline'], stdin=json.dumps(status))
         cast = config / 'demo.cast'
         with cast.open('w', encoding='utf-8') as stream:
             stream.write(json.dumps({'version': 2, 'width': 96, 'height': 20,
-                                     'title': 'claude-usage weekly limits demo'}) + '\n')
+                                     'title': 'claude-usage demo'}) + '\n')
             for event in events:
                 stream.write(json.dumps(event) + '\n')
         subprocess.run([agg, '--theme', 'github-dark', '--font-size', '17',

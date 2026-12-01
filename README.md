@@ -31,6 +31,7 @@ Usage-based plans such as Enterprise show spend instead of percentages.
 
 ```text
 $ claude-usage
+5-hour: 23% used, resets 17:40 (in 2h13m)
 7-day: 59% used, resets Sun 03:00 (in 12h29m)
 ```
 
@@ -81,6 +82,7 @@ only in plain format, keeping JSON machine-readable and short output on one line
 <summary><b>📊 Example: <code>--all</code></b></summary>
 
 ```text
+5-hour: 23% used, resets 17:40 (in 2h13m)
 7-day: 60% used, resets Sun 03:00 (in 12h11m)
 kind             percent  severity   active  model        reset
 ------------------------------------------------------------------------------
@@ -131,9 +133,22 @@ Missing parts are omitted. This mode never looks up credentials or makes a netwo
 call. It also writes `last-statusline.json`, feeding the documented fallback when
 the endpoint is unavailable. Invalid input produces no output and exits 0.
 `claude-usage --format short` gives the same compact format from the normal source
-order; endpoint answers usually have no model, so show `7d 59%`.
+order; endpoint answers usually have no model, so show `5h 23% · 7d 59%`.
 
 ## 🖥️ SwiftBar menu bar
+
+```text
+$ claude-usage --format menubar
+5h 23% · 7d 59% | sfimage=gauge.with.dots.needle.50percent
+---
+5-hour: 23% used, resets 17:40 (in 2h13m)
+7-day: 59% used, resets Sun 03:00 (in 12h29m)
+weekly_scoped (Fable): 9%
+Source: endpoint | size=11
+```
+
+The title turns orange at 70% and red at 90%. On usage-based plans it shows the
+spend, e.g. `$12.34`. If every source fails, the item shows `Claude ⚠` with the reason.
 
 Save `claude-usage.1m.sh` in your SwiftBar plugin folder and make it executable.
 

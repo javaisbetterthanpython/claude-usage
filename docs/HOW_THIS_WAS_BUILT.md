@@ -5,7 +5,7 @@ structure of the sibling `cursor-usage` project. The starting point was a
 known-good, stdlib-only single-file script written on 2026-10-24 and the
 handoff notes that came with it. The standalone project preserves its command,
 source order and cache names. Version 0.2.1 shows the 5-hour window when the
-source reports it and preserves raw JSON. Version 0.3.0 adds SwiftBar/xbar
+source reports it and preserves raw JSON. Version 0.3 adds SwiftBar/xbar
 output, a configurable cache age, a live status-line source, and spend for
 usage-based plans.
 
