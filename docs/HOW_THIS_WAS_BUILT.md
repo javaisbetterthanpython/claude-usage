@@ -7,7 +7,7 @@ handoff notes that came with it. The standalone project preserves its command,
 source order and cache names. Version 0.2.1 shows the 5-hour window when the
 source reports it and preserves raw JSON. Version 0.3 adds SwiftBar/xbar
 output, a configurable cache age, a live status-line source, and spend for
-usage-based plans.
+usage-based plans. Version 0.3.2 hardens cache writes and endpoint requests.
 
 > Scope/ethics: read **your own** local Claude Code login to query **your own**
 > subscription usage from Anthropic's servers. Don't use accounts you don't control.
@@ -34,7 +34,9 @@ Accept: application/json
 
 This is an **undocumented OAuth endpoint**, not a public API-key usage API.
 Use Claude Code's existing OAuth bearer token. The beta header matters. The
-request uses stdlib `urllib`, a 15-second timeout, and no retries.
+request uses stdlib `urllib`, a 15-second timeout, and no retries. The CLI sends
+`User-Agent: claude-usage/<version>` and blocks redirects to keep the bearer
+token on `api.anthropic.com`.
 
 ## 3. Finding the token locally
 
@@ -157,12 +159,14 @@ Consequences:
 4. If that fails, accept `last-statusline.json` younger than **3600 seconds** with
    a non-empty `rate_limits` object.
 
-Both caches live in the config directory above. Writes use a sibling `.tmp`
-file and `os.replace`, so readers see complete JSON. A failed live fetch does
-not overwrite the last good answer. HTTP failures say `HTTP <code> from <url>`;
-URL errors use their reason. If all sources fail, collect distinct error strings
-in source order and join with `; `, then print `claude-usage: <reasons>` to stderr
-and exit 1. There are no retries, timer, or polling loop.
+Both caches live in the config directory above. Concurrent writers use separate
+temporary files in the same directory. `os.replace` publishes each complete JSON
+file atomically. A failed write cleans up its temporary file, and the last good
+answer stays in place if a fetch or write fails. A cache that disappears during a
+read is treated as missing. HTTP failures report `HTTP <code> from <url>`.
+Network failures report `could not reach <url>`. If all sources fail, join the
+distinct reasons in source order with `; `. Print `claude-usage: <reasons>` to
+stderr and exit with status 1. There are no retries, timer, or polling loop.
 
 `--max-age SECONDS` replaces `FRESH` in step 1 for monitors that refresh every
 minute. It is clamped to **30–3600 seconds** (`MIN_FRESH`..`MAX_AGE`), so nobody can

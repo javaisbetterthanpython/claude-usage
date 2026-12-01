@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-usage-limits"
-version = "0.3.1"
+version = "0.3.2"
 description = "CLI for Claude subscription limits (5-hour, weekly, model caps, Enterprise spend) with status-line, SwiftBar menu bar, and warning thresholds."
 readme = "README.md"
 license = "MIT"

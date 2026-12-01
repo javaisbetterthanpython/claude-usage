@@ -186,7 +186,7 @@ def test_statusline_cache_and_line(monkeypatch, capsys, tmp_path):
     assert cli.main(["--statusline"]) == 0
     assert capsys.readouterr().out == "Fable 5.1 · 5h 25% · 7d 59%\n"
     assert json.loads((tmp_path / 'last-statusline.json').read_text()) == STATUS
-    assert not (tmp_path / 'last-statusline.json.tmp').exists()
+    assert not list(tmp_path.glob('*.tmp'))
 
 
 def test_statusline_write_failure_is_silent(monkeypatch, capsys, tmp_path):
@@ -210,7 +210,7 @@ def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out == "claude-usage 0.3.1\n"
+    assert capsys.readouterr().out == "claude-usage 0.3.2\n"
 
 
 def test_help_hides_statusline(capsys):

@@ -1,12 +1,17 @@
+import http.client
+import io
 import json
 import os
 import time
 import urllib.error
+import urllib.request
+import urllib.response
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from claude_usage import api, auth, cli
+from claude_usage import __version__, api, auth, cli
 
 ENDPOINT = {"five_hour": None,
             "seven_day": {"utilization": 59.0, "resets_at": "2026-10-25T07:00:00.886762+00:00"}}
@@ -53,15 +58,56 @@ def test_under_one_minute_source(tmp_path):
 def test_endpoint_success_saves_atomically(monkeypatch, tmp_path, capsys):
     def get(url, headers, timeout):
         assert url == 'https://api.anthropic.com/api/oauth/usage'
-        assert headers == {"Authorization": "Bearer PRIVATE-TOKEN", "anthropic-beta": "oauth-2025-04-20", "Accept": "application/json"}
+        assert headers == {
+            "Authorization": "Bearer PRIVATE-TOKEN",
+            "anthropic-beta": "oauth-2025-04-20",
+            "Accept": "application/json",
+            "User-Agent": f"claude-usage/{__version__}",
+        }
         assert timeout == 15
         return ENDPOINT
     monkeypatch.setattr(api, '_get_json', get)
     out = api.usage(verbose=True)
     assert out['source'] == 'endpoint'
     assert json.loads((tmp_path / 'last-usage.json').read_text()) == ENDPOINT
-    assert not (tmp_path / 'last-usage.json.tmp').exists()
+    assert not list(tmp_path.glob('*.tmp'))
     assert capsys.readouterr().err == 'credentials: CLAUDE_CODE_OAUTH_TOKEN\nusage: endpoint\n'
+
+
+def test_overlapping_cache_writes_use_separate_files(monkeypatch, tmp_path):
+    path = tmp_path / 'last-usage.json'
+    real_replace = os.replace
+    sources = []
+
+    def replace(source, target):
+        source = Path(source)
+        assert source.parent == target.parent == tmp_path
+        assert source not in sources
+        sources.append(source)
+        if len(sources) == 1:
+            api.write_cache(path, STATUS)
+            assert json.loads(path.read_text()) == STATUS
+        real_replace(source, target)
+
+    monkeypatch.setattr(api.os, 'replace', replace)
+    api.write_cache(path, ENDPOINT)
+    assert json.loads(path.read_text()) == ENDPOINT
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_failed_replace_leaves_prior_cache(monkeypatch, tmp_path):
+    path = save(tmp_path, 'last-usage.json', ENDPOINT)
+
+    def fail(source, target):
+        assert json.loads(Path(source).read_text()) == STATUS
+        assert target == path
+        raise OSError('replace blocked')
+
+    monkeypatch.setattr(api.os, 'replace', fail)
+    with pytest.raises(OSError, match='replace blocked'):
+        api.write_cache(path, STATUS)
+    assert json.loads(path.read_text()) == ENDPOINT
+    assert list(tmp_path.iterdir()) == [path]
 
 
 def test_429_uses_stale_endpoint_before_status(monkeypatch, tmp_path):
@@ -104,12 +150,22 @@ def test_no_rate_limits_pro_max_message(monkeypatch, tmp_path):
         api.usage()
 
 
-def test_urlerror_reason(monkeypatch):
-    def get(*args):
-        raise urllib.error.URLError('offline')
-    monkeypatch.setattr(api, '_get_json', get)
-    with pytest.raises(RuntimeError, match='; offline;'):
-        api.usage()
+def test_cache_removed_after_stat_is_reported_missing(monkeypatch, tmp_path):
+    last = save(tmp_path, 'last-usage.json', ENDPOINT)
+    status = save(tmp_path, 'last-statusline.json', STATUS)
+    real_stat = Path.stat
+
+    def stat_then_unlink(self, *args, **kwargs):
+        info = real_stat(self, *args, **kwargs)
+        if self in (last, status):
+            self.unlink()
+        return info
+
+    monkeypatch.setattr(Path, 'stat', stat_then_unlink)
+    with pytest.raises(RuntimeError, match='^no saved endpoint answer yet$'):
+        api.from_last(tmp_path, api.MAX_AGE)
+    with pytest.raises(RuntimeError, match='^no status-line cache yet'):
+        api.from_cache(tmp_path)
 
 
 def test_invalid_endpoint_cache_falls_through(monkeypatch, tmp_path):
@@ -137,28 +193,49 @@ def test_cli_status_source_details_and_raw(monkeypatch, tmp_path, capsys):
     assert json.loads(capsys.readouterr().out) == STATUS
 
 
-def test_get_json_uses_urllib(monkeypatch, local_only):
-    # Exercise the real HTTP seam with an in-memory response, never a socket.
-    import io
-    def urlopen(request, timeout):
+@pytest.mark.parametrize('code,reason', [(200, 'OK'), (302, 'Found')])
+def test_get_json_uses_urllib_without_redirects(monkeypatch, local_only, code, reason):
+    # Mock the transport so urllib can handle the response without opening a socket.
+    def https_open(self, request):
         assert request.full_url == api.URL
         assert request.get_method() == 'GET'
         assert request.get_header('Authorization') == 'Bearer test'
-        assert timeout == 15
-        return io.StringIO(json.dumps(ENDPOINT))
-    monkeypatch.setattr(api.urllib.request, 'urlopen', urlopen)
-    assert local_only(api.URL, {'Authorization': 'Bearer test'}, 15) == ENDPOINT
+        assert request.timeout == 15
+        response = urllib.response.addinfourl(
+            io.BytesIO(json.dumps(ENDPOINT).encode('utf-8')),
+            {'location': 'https://example.invalid/usage'}, request.full_url, code,
+        )
+        response.msg = reason
+        return response
+
+    monkeypatch.setattr(urllib.request, 'getproxies', lambda: {})
+    monkeypatch.setattr(urllib.request.HTTPSHandler, 'https_open', https_open)
+    headers = {'Authorization': 'Bearer test'}
+    if code == 200:
+        assert local_only(api.URL, headers, 15) == ENDPOINT
+    else:
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            local_only(api.URL, headers, 15)
+        assert (exc.value.code, exc.value.url) == (code, api.URL)
 
 
-def test_request_errors_never_print_credentials(monkeypatch, capsys):
-    def invalid_header(*args):
-        raise ValueError("Invalid header value b'Bearer PRIVATE-TOKEN'")
-    monkeypatch.setattr(api, '_get_json', invalid_header)
+@pytest.mark.parametrize('error,message', [
+    (urllib.error.URLError('Bearer PRIVATE-TOKEN'), 'could not reach'),
+    (OSError('Bearer PRIVATE-TOKEN'), 'could not reach'),
+    (TimeoutError('Bearer PRIVATE-TOKEN'), 'could not reach'),
+    (http.client.HTTPException('Bearer PRIVATE-TOKEN'), 'could not reach'),
+    (ValueError("Invalid header value b'Bearer PRIVATE-TOKEN'"), 'invalid request or JSON response from'),
+])
+def test_request_errors_never_print_credentials(monkeypatch, capsys, error, message):
+    def get(*args):
+        raise error
+
+    monkeypatch.setattr(api, '_get_json', get)
     assert cli.main(['-v']) == 1
     captured = capsys.readouterr()
     assert 'PRIVATE-TOKEN' not in captured.out + captured.err
     assert 'Bearer' not in captured.err
-    assert 'invalid request or JSON response' in captured.err
+    assert f'{message} {api.URL}' in captured.err
 
 
 @pytest.mark.parametrize('subscription,tier,expected', [
