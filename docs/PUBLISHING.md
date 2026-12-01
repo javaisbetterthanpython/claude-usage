@@ -48,7 +48,7 @@ Activate the venv (`source .venv/bin/activate`) first, then:
 python -m pip install --upgrade build twine
 python -m build                 # creates dist/*.whl and dist/*.tar.gz
 twine check dist/*
-twine upload dist/*
+twine upload -r claude-usage-limits dist/*   # token section in ~/.pypirc
 ```
 
 Upload with a PyPI API token scoped to `claude-usage-limits`, supplied through
